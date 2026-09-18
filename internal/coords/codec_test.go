@@ -1,6 +1,9 @@
 package coords
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestEncodeVectors(t *testing.T) {
 	t.Parallel()
@@ -55,6 +58,14 @@ func TestDecodeRejectsInvalidValues(t *testing.T) {
 		"coords:l1:v1:37.7749,-122.4194,15.2*beefbeef",
 		"coords:l1:v1:37.774900,-122.419400,15.25",
 		"coords:l1:v1:37.774900,-122.419400*deadbeef",
+		// OQ-001: NaN/Infinity literals must not round-trip as valid locations.
+		"coords:l1:v1:NaN,0.000000,0.00*00000000",
+		"coords:l1:v1:Inf,0.000000,0.00*00000000",
+		"coords:l1:v1:-Inf,0.000000,0.00*00000000",
+		"coords:l1:v1:0.000000,NaN,0.00*00000000",
+		"coords:l1:v1:0.000000,Inf,0.00*00000000",
+		"coords:l1:v1:0.000000,0.000000,NaN*00000000",
+		"coords:l1:v1:0.000000,0.000000,Inf*00000000",
 	}
 
 	for _, tc := range tests {
@@ -75,5 +86,36 @@ func TestEncodeRejectsOutOfBounds(t *testing.T) {
 	}
 	if _, err := Encode(0, 0, 25000); err == nil {
 		t.Fatalf("expected altitude out-of-bounds error")
+	}
+}
+
+// TestEncodeRejectsNaNAndInfinity covers OQ-001: under IEEE 754, comparisons
+// against NaN are always false, so a reject-based bounds check (`lat < min
+// || lat > max`) silently let NaN through. This locks in the accept-based
+// fix in validateBounds.
+func TestEncodeRejectsNaNAndInfinity(t *testing.T) {
+	t.Parallel()
+
+	bad := []struct {
+		name     string
+		lat      float64
+		lng      float64
+		alt      float64
+	}{
+		{"NaN latitude", math.NaN(), 0, 0},
+		{"NaN longitude", 0, math.NaN(), 0},
+		{"NaN altitude", 0, 0, math.NaN()},
+		{"+Inf latitude", math.Inf(1), 0, 0},
+		{"-Inf latitude", math.Inf(-1), 0, 0},
+		{"+Inf longitude", 0, math.Inf(1), 0},
+		{"-Inf longitude", 0, math.Inf(-1), 0},
+		{"+Inf altitude", 0, 0, math.Inf(1)},
+		{"-Inf altitude", 0, 0, math.Inf(-1)},
+	}
+
+	for _, tc := range bad {
+		if _, err := Encode(tc.lat, tc.lng, tc.alt); err == nil {
+			t.Fatalf("%s: expected Encode to reject non-finite value, got success", tc.name)
+		}
 	}
 }

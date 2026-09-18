@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -85,14 +86,21 @@ func Decode(uri string) (float64, float64, float64, error) {
 	return lat, lng, alt, nil
 }
 
+// validateBounds is accept-based (require the value to fall inside the
+// range) rather than reject-based (fail if it falls outside the range).
+// Under IEEE 754, every comparison against NaN is false, so a reject-based
+// check like `lat < minLat || lat > maxLat` silently lets NaN through.
+// The accept-based form correctly rejects NaN because `NaN >= min` is also
+// false. Explicit math.IsNaN/math.IsInf guards are kept alongside it so the
+// intent is unambiguous and doesn't depend on comparison semantics holding.
 func validateBounds(lat, lng, alt float64) error {
-	if lat < minLat || lat > maxLat {
+	if math.IsNaN(lat) || math.IsInf(lat, 0) || !(lat >= minLat && lat <= maxLat) {
 		return fmt.Errorf("latitude out of bounds: %f", lat)
 	}
-	if lng < minLng || lng > maxLng {
+	if math.IsNaN(lng) || math.IsInf(lng, 0) || !(lng >= minLng && lng <= maxLng) {
 		return fmt.Errorf("longitude out of bounds: %f", lng)
 	}
-	if alt < minAlt || alt > maxAlt {
+	if math.IsNaN(alt) || math.IsInf(alt, 0) || !(alt >= minAlt && alt <= maxAlt) {
 		return fmt.Errorf("altitude out of bounds: %f", alt)
 	}
 	return nil

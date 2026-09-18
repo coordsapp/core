@@ -6,7 +6,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/coordsapp/core/internal/coords"
+	"github.com/coordsapp/core/coords"
 )
 
 func main() {
